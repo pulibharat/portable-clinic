@@ -83,20 +83,27 @@ pip install onnxruntime-directml>=1.15.0
 
 ### 3. Configure Camera & Doctor Settings
 
-Copy `.env.example` to `.env` and set your video stream:
+Copy `.env.example` to `.env`. To use the NVR automatically whenever the app
+starts, set `RTSP_URL` to the NVR's RTSP stream URL in `.env`. Keep the camera
+username and password in this local, untracked file; do not commit them.
+For an NVR with multiple channels, use the stream path for the camera's channel;
+the exact path format depends on the NVR manufacturer.
 
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
+notepad .env
 ```
 
 Key variables in `.env`:
 ```ini
-# 0 for USB webcam, or RTSP URL for CCTV/NVR camera
-VIDEO_SOURCE=0
-RTSP_URL=rtsp://admin:password@192.168.1.100:554/stream
+# RTSP_URL, when configured, is used automatically by `python run.py`.
+# Leave it empty to use the bundled demo video. VIDEO_SOURCE is the fallback.
+VIDEO_SOURCE=portable_clinic_vid.mp4
+RTSP_URL=
 
 # Comma-separated names of designated doctors
-DOCTOR_NAMES=bharat,doctor,puli
+DOCTOR_NAMES=kanth,bharat
+OCCUPANCY_BASELINE_COUNT=5
 
 # Debounce grace time before marking exited (seconds)
 DOCTOR_EXIT_GRACE_SEC=12.0
@@ -107,11 +114,39 @@ VISITOR_EXIT_GRACE_SEC=8.0
 
 ## 💻 Running the System
 
-### Option A: Web Server & Live Dashboard (Recommended)
+### Option A: Web Server & Dashboard (Recommended)
 
 ```bash
 python run.py
 ```
+
+When `RTSP_URL` is set in `.env`, `python run.py` connects to that NVR stream
+automatically. Otherwise, it loops the bundled `portable_clinic_vid.mp4` demo.
+To use a webcam, pass `--webcam`; to select another file or stream, pass
+`--source path/to/video.mp4` or `--source "rtsp://..."`.
+
+The same NVR stream can also be added in the dashboard under **Manage cameras**.
+Registering a camera saves it; click **Connect** to switch the live feed. The
+dashboard and server must be able to reach the NVR over the network. For Docker,
+set `RTSP_URL` in the local `.env` before starting the container.
+
+### Camera / NVR Test Addresses
+
+These are the private-network addresses already configured in this project.
+They are reachable only from a device connected to the clinic camera network.
+
+| Device | Address | RTSP test stream | Open in Chrome |
+|---|---|---|---|
+| Clinic NVR | `10.0.42.152` | `rtsp://<username>:<password>@10.0.42.152:554/cam/realmonitor?channel=3&subtype=1` | [NVR web interface](http://10.0.42.152/) |
+| Direct camera test | `192.168.3.250` | `rtsp://<username>:<password>@192.168.3.250:554/cam/realmonitor?channel=1&subtype=1` | [Camera web interface](http://192.168.3.250/) |
+| PoE switch | Not found in project configuration | — | Add its management IP here when confirmed |
+
+The RTSP URLs above are for configuring the application or testing with an
+RTSP-capable player; Chrome does not play RTSP URLs natively. To test the
+application's live stream in Chrome, start the app and open
+[http://localhost:8000](http://localhost:8000). The device web-interface links
+use HTTP's default port; the page may be unavailable if HTTP management is
+disabled or the device uses a different port.
 
 Then open your browser and navigate to:
 👉 **[http://localhost:8000](http://localhost:8000)**
@@ -217,8 +252,9 @@ stream is available through the existing `/ws/stream` WebSocket endpoint.
 
 | Variable | Default | Description |
 |---|---|---|
-| `VIDEO_SOURCE` | `0` | `0` for webcam, or RTSP URL |
-| `DOCTOR_NAMES` | `bharat,doctor,puli` | Comma-separated list of recognized doctor names |
+| `VIDEO_SOURCE` | `portable_clinic_vid.mp4` | Local video path, webcam index, or RTSP URL |
+| `DOCTOR_NAMES` | `kanth,bharat` | Comma-separated list of recognized doctor names |
+| `OCCUPANCY_BASELINE_COUNT` | `5` | Fixed-view count; set to `0` to use dynamic YOLO person counting |
 | `DOCTOR_EXIT_GRACE_SEC` | `12.0` | Seconds without detection before marking doctor as left |
 | `VISITOR_EXIT_GRACE_SEC` | `8.0` | Seconds without detection before closing visitor session |
 | `SIMILARITY_THRESHOLD` | `0.38` | Minimum ArcFace cosine similarity score |
