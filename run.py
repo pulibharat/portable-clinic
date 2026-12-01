@@ -2,7 +2,7 @@
 Main Entry Point for Portable Clinic System.
 
 Usage:
-    python run.py           # Prompts for camera, starts FastAPI + Dashboard (http://localhost:8000)
+    python run.py           # Uses configured RTSP URL or bundled demo, starts web dashboard
     python run.py --webcam  # Uses laptop webcam directly
     python run.py --rtsp    # Uses RTSP stream directly
     python run.py --desktop # Starts standalone OpenCV Desktop window
@@ -19,38 +19,37 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 
 def choose_camera_source(args) -> str:
-    """Determine camera source from CLI flags or interactive prompt."""
+    """Choose an explicit CLI source, configured RTSP URL, or demo source."""
     if args.webcam:
         return "0"
     if args.rtsp:
         from clinic.config import RTSP_URL
+        if not RTSP_URL:
+            raise SystemExit(
+                "RTSP_URL is empty. Set it in portable_clinic/.env or pass --source.")
         return RTSP_URL
     if args.source is not None:
         return str(args.source)
 
-    # Interactive prompt (same as arcface_accurate.py)
-    print("\nSelect video source:")
-    print("  1 - Laptop webcam (0)")
-    print("  2 - RTSP camera (NVR)")
-    choice = input("Enter 1 or 2 (default 1): ").strip()
-
-    if choice == "2":
-        from clinic.config import RTSP_URL
-        print("-> Selected RTSP camera")
-        return RTSP_URL
-
-    print("-> Selected Laptop webcam")
-    return "0"
+    from clinic.config import RTSP_URL, VIDEO_SOURCE
+    return RTSP_URL or VIDEO_SOURCE
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Portable Clinic — Vision Monitoring & Attendance System")
-    parser.add_argument("--desktop", action="store_true", help="Launch OpenCV desktop GUI window instead of web server")
-    parser.add_argument("--webcam", action="store_true", help="Use laptop/USB webcam (source 0) without asking")
-    parser.add_argument("--rtsp", action="store_true", help="Use RTSP camera stream without asking")
-    parser.add_argument("--source", type=str, default=None, help="Custom video source (0, 1, or rtsp://...)")
-    parser.add_argument("--host", type=str, default="0.0.0.0", help="FastAPI host (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=8000, help="FastAPI port (default: 8000)")
+    parser = argparse.ArgumentParser(
+        description="Portable Clinic — Vision Monitoring & Attendance System")
+    parser.add_argument("--desktop", action="store_true",
+                        help="Launch OpenCV desktop GUI window instead of web server")
+    parser.add_argument("--webcam", action="store_true",
+                        help="Use laptop/USB webcam (source 0) without asking")
+    parser.add_argument("--rtsp", action="store_true",
+                        help="Use RTSP camera stream without asking")
+    parser.add_argument("--source", type=str, default=None,
+                        help="Custom video source (0, 1, or rtsp://...)")
+    parser.add_argument("--host", type=str, default="0.0.0.0",
+                        help="FastAPI host (default: 0.0.0.0)")
+    parser.add_argument("--port", type=int, default=8000,
+                        help="FastAPI port (default: 8000)")
     args = parser.parse_args()
 
     selected_source = choose_camera_source(args)
@@ -61,11 +60,19 @@ def main():
         run_desktop_main(source=selected_source)
     else:
         import uvicorn
+        from clinic import config
+        config.VIDEO_SOURCE = selected_source
         from clinic.server import app
         print("\n" + "=" * 65)
         print("🏥 PORTABLE CLINIC MONITOR SERVER STARTING")
         print(f"👉 Web Dashboard: http://localhost:{args.port}")
-        print(f"👉 Camera Source: {'Webcam (0)' if selected_source == '0' else selected_source}")
+        if selected_source.isdigit():
+            source_label = f"Webcam ({selected_source})"
+        elif selected_source.lower().startswith(("rtsp://", "rtsps://")):
+            source_label = "Configured RTSP/NVR stream"
+        else:
+            source_label = f"Video file: {selected_source}"
+        print(f"👉 Camera Source: {source_label}")
         print("=" * 65 + "\n")
         uvicorn.run(app, host=args.host, port=args.port, reload=False)
 
